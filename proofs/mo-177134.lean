@@ -1,230 +1,132 @@
 import OMAStatements.S_mo_177134
-import Mathlib
--- Credit: @pankajarm
-namespace OMA.X210w5D
-open OMA.S_mo_177134 Filter Topology MeasureTheory Real
 
-theorem p_eq (t : ℝ) : p t = (1 + exp (-t))⁻¹ := rfl
+namespace OMA.S_mo_177134
 
-theorem p_pos (t : ℝ) : 0 < p t := by rw [p_eq]; positivity
+open Filter Topology
 
-theorem p_lt_one (t : ℝ) : p t < 1 := by
-  rw [p_eq]; apply inv_lt_one_of_one_lt₀; have := exp_pos (-t); linarith
+private noncomputable def K (s u : ℝ) :=
+  u^2 / (max 0 u + max 0 (1-u) * Real.exp s)
 
-theorem p_le_exp (t : ℝ) : p t ≤ exp t := by
-  rw [p_eq]
-  have h := exp_pos (-t)
-  rw [inv_le_comm₀ (by positivity) (exp_pos t), ← exp_neg]
-  linarith
+private theorem kc : Continuous (Function.uncurry K) := by
+  unfold Function.uncurry K
+  refine Continuous.div (by fun_prop) (by fun_prop) ?_
+  rintro ⟨s,u⟩
+  have he := Real.exp_pos s
+  change max 0 u + max 0 (1-u)*Real.exp s ≠ 0
+  by_cases hu : 0 < u
+  · exact (add_pos_of_pos_of_nonneg (lt_max_of_lt_right hu)
+      (mul_nonneg (le_max_left _ _) he.le)).ne'
+  · have h : 0 < 1-u := by linarith
+    exact (add_pos_of_nonneg_of_pos (le_max_left _ _)
+      (mul_pos (lt_max_of_lt_right h) he)).ne'
 
-theorem one_sub_p_le (t : ℝ) : 1 - p t ≤ exp (-t) := by
-  have h := exp_pos (-t)
-  have : 1 - p t = exp (-t) * p t := by
-    rw [p_eq]; field_simp; ring
-  rw [this]
-  have := p_lt_one t
-  nlinarith
+private theorem pc : Continuous p := by
+  unfold p
+  exact (continuous_const.add (Real.continuous_exp.comp continuous_id.neg)).inv₀ (fun x => by dsimp; positivity)
 
-theorem p_deriv (t : ℝ) : HasDerivAt p (p t * (1 - p t)) t := by
-  have h1 : HasDerivAt (fun x => 1 + exp (-x)) (exp (-t) * (-1)) t :=
-    ((hasDerivAt_neg t).exp).const_add 1
-  have hne : 1 + exp (-t) ≠ 0 := by positivity
-  have h2 := h1.inv hne
-  have e : p t * (1 - p t) = -(exp (-t) * (-1)) / (1 + exp (-t)) ^ 2 := by
-    rw [p_eq]; field_simp; ring
-  rw [e]
-  exact h2
+private theorem pd (t : ℝ) : HasDerivAt p (p t*(1-p t)) t := by
+  have h := ((((hasDerivAt_id' t).fun_neg.exp).const_add 1).inv (by dsimp; positivity))
+  convert h using 1 <;> try rfl
+  unfold p
+  field_simp
+  ring
 
-theorem p_cont : Continuous p := continuous_iff_continuousAt.2 fun t => (p_deriv t).continuousAt
+private theorem ident (s t : ℝ) :
+    shifted s t = (Real.exp s - 1) * (K s (p (t+s)) * (p (t+s)*(1-p (t+s)))) := by
+  have h : 0 < p (t+s) := by unfold p; positivity
+  have h' : p (t+s) ≤ 1 := by
+    unfold p
+    exact inv_le_one_of_one_le₀ (by linarith [Real.exp_pos (-(t+s))])
+  unfold shifted bracket K
+  rw [max_eq_right h.le, max_eq_right (sub_nonneg.mpr h')]
+  have et : Real.exp (-t) = Real.exp (-(t+s)) * Real.exp s := by
+    rw [← Real.exp_add, show -(t+s)+s = -t by ring]
+  have hp := Real.exp_pos (-(t+s))
+  have hs := Real.exp_pos s
+  have hn : 0 < p (t+s)+(1-p (t+s))*Real.exp s :=
+    add_pos_of_pos_of_nonneg h (mul_nonneg (sub_nonneg.mpr h') hs.le)
+  unfold p at hn ⊢
+  rw [et]
+  field_simp
+  ring_nf
+  field_simp
+  ring
 
-theorem bracket_eq (q z : ℝ) : bracket q z = z ^ 2 * (z - q) := by unfold bracket; ring
+private noncomputable def I (s : ℝ) := ∫ u in (0:ℝ)..1, K s u
 
-theorem exp_abs_bound (u : ℝ) : exp (-|u|) ≤ 2 * (1 + u ^ 2)⁻¹ := by
-  have h := quadratic_le_exp_of_nonneg (abs_nonneg u)
-  have h2 : |u| ^ 2 = u ^ 2 := sq_abs u
-  have h3 : 1 + u ^ 2 ≤ 2 * exp |u| := by nlinarith [abs_nonneg u]
-  rw [exp_neg]
-  have hp : 0 < exp |u| := exp_pos _
-  have hq : 0 < 1 + u ^ 2 := by positivity
-  rw [← div_eq_mul_inv, inv_eq_one_div, div_le_div_iff₀ hp hq]
-  linarith
+private theorem iz : I 0 = 1/3 := by
+  have d (x : ℝ) : HasDerivAt (fun t : ℝ => t^3/3) (x^2) x := by
+    convert ((hasDerivAt_id' x).pow 3).div_const 3 using 1 <;> try rfl
+    norm_num
+  unfold I
+  have eq : (∫ u in (0:ℝ)..1, K 0 u) = ∫ u in (0:ℝ)..1, u^2 := by
+    apply intervalIntegral.integral_congr
+    intro x hx
+    rw [Set.uIcc_of_le zero_le_one] at hx
+    unfold K
+    rw [max_eq_right hx.1, max_eq_right (sub_nonneg.mpr hx.2), Real.exp_zero]
+    ring_nf
+  rw [eq, intervalIntegral.integral_eq_sub_of_hasDerivAt
+    (fun x _ => d x) ((by fun_prop : Continuous (fun x : ℝ => x^2)).intervalIntegrable _ _)]
+  norm_num
 
-theorem bnd1 (s u : ℝ) : |p u ^ 2 * (p u - p (u - s))| ≤ (exp s + 1) * exp (-|u|) := by
-  have z0 := p_pos u
-  have z1 := p_lt_one u
-  have q0 := p_pos (u - s)
-  have q1 := p_lt_one (u - s)
-  have es := exp_pos s
-  rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
-  rcases le_total u 0 with hu | hu
-  · rw [abs_of_nonpos hu, neg_neg]
-    have a1 : |p u - p (u - s)| ≤ 1 := abs_le.mpr ⟨by linarith, by linarith⟩
-    have a2 : p u ^ 2 * |p u - p (u - s)| ≤ p u ^ 2 :=
-      mul_le_of_le_one_right (sq_nonneg _) a1
-    have a3 := p_le_exp u
-    have a4 : 0 < exp u := exp_pos u
-    nlinarith
-  · rw [abs_of_nonneg hu]
-    have b1 := one_sub_p_le u
-    have b2 := one_sub_p_le (u - s)
-    have b3 : exp (-(u - s)) = exp s * exp (-u) := by rw [← exp_add]; ring_nf
-    have a1 : |p u - p (u - s)| ≤ (1 - p (u - s)) + (1 - p u) :=
-      abs_le.mpr ⟨by linarith, by linarith⟩
-    have a2 : p u ^ 2 * |p u - p (u - s)| ≤ |p u - p (u - s)| :=
-      mul_le_of_le_one_left (abs_nonneg _) (by nlinarith)
-    nlinarith
+end OMA.S_mo_177134
 
-theorem bnd2 (s u : ℝ) (hs : s < 1) :
-    |p u ^ 2 * (p (u - s) * (1 - p (u - s)))| ≤ (exp 1 + 1) * exp (-|u|) := by
-  have z0 := p_pos u
-  have z1 := p_lt_one u
-  have q0 := p_pos (u - s)
-  have q1 := p_lt_one (u - s)
-  have e1 := exp_pos 1
-  have hnn : 0 ≤ p u ^ 2 * (p (u - s) * (1 - p (u - s))) := by
-    apply mul_nonneg (sq_nonneg _); apply mul_nonneg q0.le; linarith
-  rw [abs_of_nonneg hnn]
-  have c1 : p (u - s) * (1 - p (u - s)) ≤ 1 - p (u - s) := by nlinarith
-  have c2 : p u ^ 2 ≤ p u := by nlinarith
-  rcases le_total u 0 with hu | hu
-  · rw [abs_of_nonpos hu, neg_neg]
-    have a3 := p_le_exp u
-    have a4 : 0 < exp u := exp_pos u
-    have : p u ^ 2 * (p (u - s) * (1 - p (u - s))) ≤ p u ^ 2 := by
-      apply mul_le_of_le_one_right (sq_nonneg _); nlinarith
-    nlinarith
-  · rw [abs_of_nonneg hu]
-    have b2 := one_sub_p_le (u - s)
-    have b3 : exp (-(u - s)) = exp s * exp (-u) := by rw [← exp_add]; ring_nf
-    have b4 : exp s ≤ exp 1 := exp_le_exp.mpr hs.le
-    have b5 := exp_pos (-u)
-    have : p u ^ 2 * (p (u - s) * (1 - p (u - s))) ≤ 1 - p (u - s) := by
-      calc _ ≤ 1 * (p (u - s) * (1 - p (u - s))) := by
-            apply mul_le_mul_of_nonneg_right (by nlinarith); nlinarith
-        _ ≤ _ := by linarith
-    nlinarith
+open OMA.S_mo_177134 Filter Topology
 
-/-- integrand -/
-noncomputable def F (s u : ℝ) : ℝ := bracket (p (u - s)) (p u)
-
-noncomputable def G (u : ℝ) : ℝ := 2 * (1 + u ^ 2)⁻¹
-
-theorem G_int : Integrable G := integrable_inv_one_add_sq.const_mul 2
-
-theorem F_cont (s : ℝ) : Continuous (F s) := by
-  have := p_cont
-  unfold F bracket
-  fun_prop
-
-theorem F_int (s : ℝ) : Integrable (F s) := by
-  refine Integrable.mono' (G_int.const_mul (exp s + 1)) (F_cont s).aestronglyMeasurable
-    (ae_of_all _ fun u => ?_)
-  rw [Real.norm_eq_abs, F, bracket_eq]
-  have := bnd1 s u
-  have := exp_abs_bound u
-  have : 0 ≤ exp s + 1 := by positivity
-  change _ ≤ (exp s + 1) * (2 * (1 + u ^ 2)⁻¹)
-  nlinarith
-
-noncomputable def F' (s u : ℝ) : ℝ := p u ^ 2 * (p (u - s) * (1 - p (u - s)))
-
-theorem F_diff (s u : ℝ) : HasDerivAt (fun x => F x u) (F' s u) s := by
-  have h1 : HasDerivAt (fun x => p (u - x)) (p (u - s) * (1 - p (u - s)) * (-1)) s :=
-    (p_deriv (u - s)).comp s ((hasDerivAt_id s).const_sub u)
-  have h2 := (h1.const_sub (p u)).const_mul (p u ^ 2)
-  have e : (fun x => F x u) = fun x => p u ^ 2 * (p u - p (u - x)) := by
-    funext x; rw [F, bracket_eq]
-  rw [e]
-  refine h2.congr_deriv ?_
-  simp only [F']; ring
-
-theorem F'_cont (s : ℝ) : Continuous (F' s) := by
-  have := p_cont
-  unfold F'
-  fun_prop
-
-theorem M_deriv : HasDerivAt (fun s => ∫ u, F s u) (1 / 3) 0 := by
-  have hs : Set.Ioo (-1 : ℝ) 1 ∈ 𝓝 (0 : ℝ) := Ioo_mem_nhds (by norm_num) (by norm_num)
-  have key := hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := volume) (F := F)
-    (bound := fun u => (exp 1 + 1) * G u) hs
-    (Eventually.of_forall fun x => (F_cont x).aestronglyMeasurable) (F_int 0)
-    (F' := F') (F'_cont 0).aestronglyMeasurable
-    (ae_of_all _ fun u x hx => by
-      rw [Real.norm_eq_abs, F']
-      have := bnd2 x u hx.2
-      have := exp_abs_bound u
-      have : 0 ≤ exp 1 + 1 := by positivity
-      change _ ≤ (exp 1 + 1) * (2 * (1 + u ^ 2)⁻¹)
-      nlinarith)
-    (G_int.const_mul _) (ae_of_all _ fun u x _ => F_diff x u)
-  obtain ⟨hint, hd⟩ := key
-  have hval : ∫ u, F' 0 u = 1 / 3 := by
-    have hderiv : ∀ x, HasDerivAt (fun u => p u ^ 3 / 3) (F' 0 x) x := by
-      intro x
-      have := ((p_deriv x).pow 3).div_const 3
-      refine this.congr_deriv ?_
-      simp only [F', sub_zero]; push_cast; ring
-    have htop : Tendsto p atTop (𝓝 1) := by
-      have h := (tendsto_exp_neg_atTop_nhds_zero.const_add 1).inv₀ (by norm_num)
-      rw [add_zero, inv_one] at h
-      exact h
-    have hbot : Tendsto p atBot (𝓝 0) := by
-      have h1 : Tendsto (fun x => exp (-x)) atBot atTop :=
-        tendsto_exp_atTop.comp tendsto_neg_atBot_atTop
-      have h2 : Tendsto (fun x => 1 + exp (-x)) atBot atTop :=
-        tendsto_atTop_add_const_left _ 1 h1
-      exact tendsto_inv_atTop_zero.comp h2
-    have r := integral_of_hasDerivAt_of_tendsto hderiv hint
-      (by simpa using (hbot.pow 3).div_const 3) (by simpa using (htop.pow 3).div_const 3)
-    rw [r]; norm_num
-  rw [hval] at hd
-  exact hd
-
-theorem window (s : ℝ) :
-    Tendsto (fun R : ℝ => ∫ t in (-R-s)..(R-s), shifted s t) atTop (𝓝 (∫ u, F s u)) := by
-  have e : ∀ R : ℝ, ∫ t in (-R-s)..(R-s), shifted s t = ∫ u in (-R)..R, F s u := by
-    intro R
-    have e1 : (fun t => shifted s t) = fun t => F s (t + s) := by
-      funext t; simp only [shifted, F, add_sub_cancel_right]
-    rw [e1, intervalIntegral.integral_comp_add_right (fun u => F s u), sub_add_cancel,
-      sub_add_cancel]
-  simp_rw [e]
-  exact intervalIntegral_tendsto_integral (F_int s) tendsto_neg_atTop_atBot tendsto_id
-
-theorem part_ham (e q z : ℝ) : ham e q z = 0 ↔ z = q ∨ z = 0 ∨ z = 1 + e := by
-  unfold ham
-  constructor
-  · intro h
-    rcases mul_eq_zero.mp h with h | h
-    · rcases mul_eq_zero.mp h with h | h
-      · left; linarith
-      · right; left; exact h
-    · right; right; linarith
-  · rintro (h | h | h) <;> subst h <;> ring
-
-theorem sol : type_of% @OMA.S_mo_177134.main := by
-  refine ⟨?_, p_deriv, part_ham, ?_, ?_, ?_, ⟨fun s => ∫ u, F s u, ?_, M_deriv, window⟩⟩
+theorem OMA.solution : type_of% @OMA.S_mo_177134.main := by
+  refine ⟨?_, pd, ?_, ?_, ?_, ?_, fun s => (Real.exp s - 1)*I s, by simp, ?_, ?_⟩
   · intro a b hab
-    rw [p_eq, p_eq]
-    rw [inv_lt_inv₀ (by positivity) (by positivity)]
-    have := exp_lt_exp.mpr (neg_lt_neg hab)
-    linarith
+    unfold p
+    exact (inv_lt_inv₀ (by positivity) (by positivity)).mpr
+      (by linarith [Real.exp_lt_exp.mpr (neg_lt_neg hab)])
+  · intro e q z
+    simp only [ham,mul_eq_zero,sub_eq_zero]
+    tauto
   · intro e z hz
-    apply strictMono_of_hasDerivAt_pos (fun x => (hz x).2.2)
-    intro x
-    have := (hz x).1
-    have := (hz x).2.1
-    apply mul_pos <;> linarith
+    apply strictMono_of_deriv_pos
+    intro t
+    obtain ⟨hl,hu,hd⟩ := hz t
+    rw [hd.deriv]
+    exact mul_pos hl (sub_pos.mpr hu)
   · intro e q z
     constructor
-    · have h := (((hasDerivAt_id q).const_sub z).mul_const z).mul_const (1 + e - z)
-      exact h.congr_deriv (by ring)
-    · have h := (((hasDerivAt_id z).sub_const q).mul (hasDerivAt_id z)).mul
-        ((hasDerivAt_id z).const_sub (1 + e))
-      exact h.congr_deriv (by simp only [Pi.mul_apply, id]; ring)
-  · intro t; simp only [shifted, add_zero, bracket_eq]; ring
-  · simp only [F, sub_zero, bracket_eq, sub_self, mul_zero, integral_zero]
-
-end OMA.X210w5D
-
-theorem OMA.solution : type_of% @OMA.S_mo_177134.main := OMA.X210w5D.sol
+    · convert (((hasDerivAt_id' q).const_sub z).mul_const z).mul_const (1+e-z) using 1 <;> try rfl
+      ring
+    · have h := hasDerivAt_id' z
+      convert (((h.sub_const q).fun_mul h).fun_mul (h.const_sub (1+e))) using 1 <;> try rfl
+      ring
+  · intro t
+    rw [ident]
+    simp
+  · have hi : Continuous I :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' kc 0 1
+    have d := hasDerivAt_iff_tendsto_slope_zero.mp ((Real.hasDerivAt_exp 0).sub_const 1)
+    have h := d.mul (hi.continuousAt (x := 0)).continuousWithinAt
+    apply hasDerivAt_iff_tendsto_slope_zero.mpr
+    simpa [smul_eq_mul, iz,mul_assoc] using h
+  · intro s
+    have hk : Continuous (K s) := kc.comp (continuous_const.prodMk continuous_id)
+    let P := fun y : ℝ => ∫ u in (0:ℝ)..y, K s u
+    have hp : Continuous P := intervalIntegral.continuous_primitive (fun _ _ => hk.intervalIntegrable _ _) 0
+    have e (R : ℝ) : (∫ t in (-R-s)..(R-s), shifted s t) =
+        (Real.exp s - 1)*(P (p R)-P (p (-R))) := by
+      simp only [ident, intervalIntegral.integral_const_mul]
+      have hd (x : ℝ) : HasDerivAt (fun t => p (t+s)) (p (x+s)*(1-p (x+s))) x := by
+        simpa using! (pd (x+s)).comp x ((hasDerivAt_id' x).add_const s)
+      have hh := intervalIntegral.integral_comp_mul_deriv (a := -R-s) (b := R-s)
+        (f := fun t => p (t+s)) (f' := fun t => p (t+s)*(1-p (t+s)))
+        (fun x _ => hd x) (by have := pc; fun_prop) hk
+      unfold P
+      rw [intervalIntegral.integral_interval_sub_left (hk.intervalIntegrable _ _)
+        (hk.intervalIntegrable _ _)]
+      simpa [Function.comp_def] using congrArg (fun z => (Real.exp s - 1)*z) hh
+    have h1 : Tendsto p atTop (𝓝 1) := by
+      simpa [p,Function.comp_def] using! (Real.tendsto_exp_neg_atTop_nhds_zero.const_add 1).inv₀ (by norm_num)
+    have h0 : Tendsto (fun x => p (-x)) atTop (𝓝 0) := by
+      simpa [p,Function.comp_def] using! (tendsto_inv_atTop_zero.comp
+        (tendsto_atTop_add_const_left atTop (1:ℝ) Real.tendsto_exp_atTop))
+    simp_rw [e]
+    have h := ((hp.continuousAt.tendsto.comp h1).sub
+      (hp.continuousAt.tendsto.comp h0)).const_mul (Real.exp s - 1)
+    simpa [P,I,Function.comp_def] using h
