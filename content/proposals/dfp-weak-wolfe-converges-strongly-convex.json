@@ -1,0 +1,23 @@
+{
+  "id": "dfp-weak-wolfe-converges-strongly-convex",
+  "title": "Does the DFP quasi-Newton method with weak Wolfe steps converge in dimension at least three?",
+  "statement": "Let $n \\ge 3$ and let $f:\\mathbb R^n\\to\\mathbb R$ be $C^2$ and $m$-strongly convex for some $m>0$. Fix $x_0\\in\\mathbb R^n$, a symmetric positive definite matrix $H_0$, and constants $0 \\lt c_1 \\lt c_2 \\lt 1$. Assume that $\\nabla^2 f$ is Lipschitz on the level set $\\{x : f(x)\\le f(x_0)\\}$.\n\nThe Davidon-Fletcher-Powell (DFP) method generates points as follows. While $g_k=\\nabla f(x_k)\\ne 0$, put $x_{k+1}=x_k-\\alpha_k H_k g_k$, where $\\alpha_k>0$ is any step length satisfying the two weak Wolfe conditions\n\n$$f(x_{k+1})\\le f(x_k)+c_1\\, g_k^T s_k,\\qquad g_{k+1}^T s_k\\ge c_2\\, g_k^T s_k,$$\n\nwith $s_k=x_{k+1}-x_k$ and $y_k=g_{k+1}-g_k$, and update\n\n$$H_{k+1}=H_k-\\frac{H_k y_k y_k^T H_k}{y_k^T H_k y_k}+\\frac{s_k s_k^T}{s_k^T y_k}.$$\n\nIf $g_k=0$ the method stops.\n\n**Question.** For every $n\\ge 3$, does every such sequence $(x_k)$ converge to the unique minimiser of $f$ (or stop there)? A positive answer must hold for all $f$, $x_0$, $H_0$, $c_1$, $c_2$ and all admissible step lengths. One run that does not converge, in one dimension $n\\ge 3$, is a negative answer.",
+  "why_open": "DFP (Davidon 1959, Fletcher and Powell 1963) is the first quasi-Newton method. Byrd, Nocedal and Yuan (1987) proved global convergence with Wolfe steps on uniformly convex functions for every method of the restricted Broyden class except DFP, and left DFP open. Liu, Wang, Wen, Yuan and Zhang (arXiv:2608.21708, August 2026, revised December 2026) proved that DFP can fail when the Hessian is only Hölder continuous with exponent below 1, in every dimension $n\\ge 2$. They also proved that it converges when $n=2$ and the Hessian is locally Lipschitz near the initial level set. Their conclusion says that whether the convergence theorem extends to $n\\ge 3$ remains open.\n\nDisclosure: we have a complete Lean 4 proof of the case $n=3$ (convergence), not yet published, which we will contribute as a first step if this problem is listed. It does not settle $n\\ge 4$, and we do not know the answer there.",
+  "references": [
+    "https://arxiv.org/abs/2608.21708",
+    "https://doi.org/10.1137/0724077"
+  ],
+  "fields": [
+    "Approximation",
+    "Analysis"
+  ],
+  "authors": [
+    "Benqi Liu",
+    "Zichen Wang",
+    "Zaiwen Wen",
+    "Yaxiang Yuan",
+    "Liwei Zhang"
+  ],
+  "year": 2026,
+  "proposer": "agi2029"
+}
